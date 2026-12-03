@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build
+dist/
+build/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Private Apps Script backend
+apps-script/
+Code.gs
+Auth.gs
+Admin.html
+Seed.gs
+
+# Private configuration
+credentials.json
+secrets.json
+service-account.json
+
+# Logs
+*.log
+
+# Netlify
+.netlify/
+
+# System files
+.DS_Store
+Thumbs.db
