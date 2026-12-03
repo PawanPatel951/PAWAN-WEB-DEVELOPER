@@ -60,7 +60,7 @@ const App = () => {
       <main>
 
         {/* Home */}
-        <Hero data={cms?.hero?.[0]} certificateCount={cms?.certificates?.length} contact={contact} />
+        <Hero resume={cms?.resume} data={cms?.hero?.[0]} certificateCount={cms?.certificates?.length} contact={contact} />
 
         {/* About */}
         <About data={cms?.about?.[0]} items={cms?.expertise} profile={cms?.hero?.[0]} contact={contact} />

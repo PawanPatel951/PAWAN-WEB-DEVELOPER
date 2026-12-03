@@ -2,225 +2,21 @@ import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { FiArrowUpRight, FiDownload, FiGithub, FiCode, FiAward, FiLayers } from "react-icons/fi";
 import { SiReact, SiNodedotjs, SiMongodb } from "react-icons/si";
-import { jsPDF } from "jspdf";
+import { downloadResume } from "../cms/resumeGenerator";
+import { DEFAULT_RESUME } from "../cms/resumeDefaults";
 import portrait from "../assets/pawanp.jpeg";
 
-const generateResume = () => {
-  const doc = new jsPDF("p", "mm", "a4");
-
-  const pageWidth = 210;
-  const margin = 18;
-  const contentWidth = pageWidth - margin * 2;
-  let y = 55;
-
-  const colors = {
-    navy: [20, 35, 75],
-    blue: [37, 99, 235],
-    dark: [35, 43, 58],
-    gray: [95, 105, 120],
-    light: [235, 241, 250],
+export default function Hero({ data, certificateCount, contact, resume } = {}) {
+  const [resumeBusy, setResumeBusy] = useState(false);
+  const generateResume = async () => {
+    if (resumeBusy) return;
+    setResumeBusy(true);
+    try {
+      const current = resume || DEFAULT_RESUME;
+      await downloadResume(current, value => value === "asset:pawanp.jpeg" ? portrait : value.startsWith("asset:") ? "" : value);
+    } catch (error) { alert(error.message || "Unable to generate resume."); }
+    finally { setResumeBusy(false); }
   };
-
-  const checkPage = (height = 12) => {
-    if (y + height > 277) {
-      doc.addPage();
-      y = 22;
-    }
-  };
-
-  const section = (title) => {
-    checkPage(18);
-    y += 3;
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(12);
-    doc.setTextColor(...colors.navy);
-    doc.text(title.toUpperCase(), margin, y);
-
-    y += 3;
-    doc.setDrawColor(...colors.blue);
-    doc.setLineWidth(0.7);
-    doc.line(margin, y, pageWidth - margin, y);
-    y += 7;
-  };
-
-  const paragraph = (text, size = 9.5) => {
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(size);
-    doc.setTextColor(...colors.gray);
-
-    const lines = doc.splitTextToSize(text, contentWidth);
-    const height = lines.length * 4.7 + 2;
-
-    checkPage(height);
-    doc.text(lines, margin, y);
-    y += height;
-  };
-
-  const item = (title, description) => {
-    checkPage(17);
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(9.8);
-    doc.setTextColor(...colors.dark);
-    doc.text(title, margin, y);
-    y += 5;
-
-    paragraph(description, 9.2);
-    y += 1;
-  };
-
-  const skill = (title, description) => {
-    const lines = doc.splitTextToSize(description, contentWidth - 35);
-    const height = Math.max(5, lines.length * 4.5) + 2;
-
-    checkPage(height);
-
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(9.5);
-    doc.setTextColor(...colors.dark);
-    doc.text(title, margin, y);
-
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(...colors.gray);
-    doc.text(lines, margin + 35, y);
-
-    y += height;
-  };
-
-  // Header
-  doc.setFillColor(...colors.navy);
-  doc.rect(0, 0, pageWidth, 46, "F");
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(25);
-  doc.setTextColor(255, 255, 255);
-  doc.text("PAWAN PATEL", margin, 19);
-
-  doc.setFontSize(11);
-  doc.setTextColor(160, 195, 255);
-  doc.text("FULL STACK WEB DEVELOPER", margin, 27);
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.setTextColor(235, 240, 250);
-  doc.text("Jodhpur, Rajasthan, India", margin, 35);
-
-  doc.setFontSize(8.5);
-  doc.text(
-    "React.js  |  Node.js  |  Express.js  |  MongoDB",
-    margin,
-    41
-  );
-
-  // Professional Summary
-  section("Professional Summary");
-
-  paragraph(
-    "MCA student and Full Stack Web Developer with practical experience in building responsive websites and web applications. Skilled in React.js, JavaScript, Node.js, Express.js and database technologies. Interested in developing clean user interfaces, integrating APIs and creating useful digital solutions."
-  );
-
-  // Technical Skills
-  section("Technical Skills");
-
-  skill("Frontend", "HTML5, CSS3, JavaScript, React.js, Bootstrap, Tailwind CSS");
-  skill("Backend", "Node.js, Express.js, PHP, .NET");
-  skill("Database", "MongoDB, MySQL, SQL");
-  skill("Programming", "C, C++, Java, Python");
-  skill("Tools", "VS Code, GitHub, MS Office, Canva, Google Sheets, Apps Script");
-
-  // Internship
-  section("Internship Experience");
-
-  item(
-    "Frontend Developer Intern | NetGram IT Solutions, Jodhpur",
-    "Worked on frontend UI components, responsive layouts and website performance improvements."
-  );
-
-  // Projects
-  section("Selected Projects");
-
-  item(
-    "01. Vraj Creation India – E-Commerce Website",
-    "Developed an online storefront for handcrafted products with product listings, shopping cart, checkout and API integration. Technologies: React.js, Tailwind CSS, Node.js, Express.js and MongoDB."
-  );
-
-  item(
-    "02. Vraj Creation – Admin & Inventory Dashboard",
-    "Built a separate product management dashboard for managing product details, SKU, stock and inventory."
-  );
-
-  item(
-    "03. NetGram Travels – Travel Website",
-    "Developed a responsive travel website with modern layouts and reusable React components. Technologies: React.js and Tailwind CSS."
-  );
-
-  item(
-    "04. Villa – Real Estate Website",
-    "Created a responsive real estate website using HTML, CSS and JavaScript."
-  );
-
-  item(
-    "05. NetCart – E-Commerce Website",
-    "Built a shopping interface with product listings and cart functionality using HTML, CSS and JavaScript."
-  );
-
-  item(
-    "06. Smart List Scanner",
-    "Developed a React-based OCR application to scan item lists, edit quantities and print organized lists. Technologies: React.js and Tesseract.js."
-  );
-
-  // Education
-  section("Education");
-
-  item(
-    "Master of Computer Applications (MCA) | 2025 – Present",
-    "Bikaner Technical University | Currently in 3rd Semester"
-  );
-
-  item(
-    "Bachelor of Computer Applications (BCA) | 2022 – 2025",
-    "Jai Narain Vyas University, Jodhpur"
-  );
-
-  item(
-    "ITI – COPA | 2021 – 2022",
-    "Government ITI, Bilara | 93%"
-  );
-
-  // Certifications
-  section("Certifications");
-
-  paragraph("• NetGram IT Solutions – Frontend Developer Internship");
-  paragraph("• ExcelR – Vibe Coding with Generative AI");
-  paragraph("• ExcelR – Python Foundation");
-  paragraph("• WsCube Tech – Digital Marketing Fundamentals");
-
-  // Footer
-  const totalPages = doc.internal.getNumberOfPages();
-
-  for (let i = 1; i <= totalPages; i++) {
-    doc.setPage(i);
-
-    doc.setDrawColor(220, 225, 235);
-    doc.line(margin, 285, pageWidth - margin, 285);
-
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8);
-    doc.setTextColor(125, 135, 150);
-
-    doc.text("PAWAN PATEL | FULL STACK WEB DEVELOPER", margin, 291);
-
-    doc.text(`Page ${i} of ${totalPages}`, 192, 291, {
-      align: "right",
-    });
-  }
-
-  doc.save("Pawan_Patel_Resume.pdf");
-};
-
-
-export default function Hero({ data, certificateCount, contact } = {}) {
   const githubUser = (contact?.github || "https://github.com/pawanpatel951").split("/").filter(Boolean).pop();
   const [repos, setRepos] = useState(null);
   const reduced = useReducedMotion();
@@ -248,7 +44,7 @@ export default function Hero({ data, certificateCount, contact } = {}) {
             <p className="mt-5 max-w-[430px] text-sm leading-7 text-[#64748b] sm:text-base">{data?.description ?? "I'm Pawan Patel, a Full Stack Web Developer specializing in modern websites, e-commerce platforms and custom web applications."}</p>
             <div className="mt-6 flex flex-wrap items-center gap-4">
               <a href="#contact" className="inline-flex items-center gap-2 rounded-full bg-[#2563eb] px-6 py-3.5 text-sm font-semibold !text-[#ffffff] transition-colors hover:bg-[#1d4ed8]">{data?.button ?? "Let's Collaborate"} <FiArrowUpRight /></a>
-              <button type="button" onClick={generateResume} className="inline-flex items-center gap-2 text-sm font-medium text-[#2563eb] hover:text-[#0f172a]"><FiDownload /> Resume</button>
+              <button type="button" onClick={generateResume} disabled={resumeBusy} className="inline-flex items-center gap-2 text-sm font-medium text-[#2563eb] hover:text-[#0f172a]"><FiDownload /> {resumeBusy ? "Generating…" : "Resume"}</button>
             </div>
           </motion.div>
           <motion.div {...enter(.12)} className="relative mx-auto mt-3 w-full max-w-[510px] lg:mt-0">
