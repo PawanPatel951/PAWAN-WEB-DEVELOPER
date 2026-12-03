@@ -1,590 +1,1150 @@
 import { jsPDF } from "jspdf";
 
-// ==========================================
-// RESUME PDF GENERATOR
-// ==========================================
+// =============================================
+// SHARED RESUME PDF ENGINE
+// =============================================
 
-async function buildResumePdf(JsPDF, r, resolvePhoto) {
+async function renderResumeDocument(
+  JsPDF,
+  input,
+  resolveImage = value => value
+) {
+  const r = input || {};
 
-  const d = new JsPDF({
-    orientation: "portrait",
-    unit: "mm",
-    format: r.paper || "a4"
-  });
+  const clamp = (v, min, max, fallback) =>
+    Number.isFinite(Number(v)) &&
+    v !== "" &&
+    v != null
+      ? Math.max(min, Math.min(max, Number(v)))
+      : fallback;
 
-  const W = d.internal.pageSize.getWidth();
-  const H = d.internal.pageSize.getHeight();
+  // Support old and new template names.
 
-  const m = Number(r.margin) || 18;
-  const fs = Number(r.fontSize) || 10;
-  const font = r.font || "helvetica";
+  const aliases = {
+    "modern-card": "modern",
+    "clean-minimal": "minimal",
+    "sidebar-pro": "creative",
+    "compact-onepage": "classic"
+  };
 
-  const rgb = (r.color || "#14234b")
-    .match(/[0-9a-f]{2}/gi)
-    .map(x => parseInt(x, 16));
-
-  const style = r.template || "modern";
-
-  const side = style === "creative" ? 12 : 0;
-
-  const x = m + side;
-  const width = W - x - m;
-
-  const normal = [42, 51, 65];
-  const muted = [85, 96, 112];
-
-  // Standard PDF fonts support Latin text.
-
-  const txt = s => String(s || "")
-    .replace(/[–—]/g, "-")
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/•/g, "-");
-
-  let y = m;
-
-  // ========================================
-  // FONT SETTINGS
-  // ========================================
-
-  function set(
-    size,
-    bold = false,
-    color = normal
-  ) {
-
-    d.setFont(
-      font,
-      bold ? "bold" : "normal"
+  const template =
+    aliases[r.template] ||
+    (
+      ["modern", "classic", "minimal", "creative"]
+        .includes(r.template)
+        ? r.template
+        : "modern"
     );
 
-    d.setFontSize(size);
+  const mode = ["one", "two", "auto"]
+    .includes(r.pageMode)
+      ? r.pageMode
+      : "one";
 
-    d.setTextColor(...color);
+  const font = ["helvetica", "times", "courier"]
+    .includes(r.font)
+      ? r.font
+      : "helvetica";
 
-  }
+  const preferredSize = clamp(
+    r.fontSize, 8, 13, 10
+  );
 
-  // ========================================
-  // PAGE DECORATION
-  // ========================================
+  const preferredMargin = clamp(
+    r.margin, 12, 25, 14
+  );
 
-  function pageDecor() {
+  // ===========================================
+  // RESUME COLOR THEME
+  // ===========================================
 
-    if (style === "creative") {
+  const hex = /^#[a-f0-9]{6}$/i.test(r.color || "")
+    ? r.color
+    : "#2563eb";
 
-      d.setFillColor(...rgb);
+  const accent = hex
+    .slice(1)
+    .match(/../g)
+    .map(v => parseInt(v, 16));
 
-      d.rect(0, 0, 8, H, "F");
+  const ink = [22, 32, 49];
 
-    }
+  const muted = [63, 76, 94];
 
-  }
+  const faint = [220, 228, 239];
 
-  // ========================================
-  // AUTOMATIC PAGE BREAK
-  // ========================================
+  const tint = accent.map(
+    v => Math.round(v * .085 + 255 * .915)
+  );
 
-  function newPage() {
+  const contrast =
+    accent[0] * .299 +
+    accent[1] * .587 +
+    accent[2] * .114 > 157
+      ? ink
+      : [255, 255, 255];
 
-    d.addPage();
+  const accentText =
+    accent[0] * .299 +
+    accent[1] * .587 +
+    accent[2] * .114 > 145
+      ? accent.map(v => Math.round(v * .58))
+      : accent;
 
-    pageDecor();
+  // ===========================================
+  // TEXT NORMALIZATION
+  // ===========================================
 
-    y = m;
+  const clean = v =>
+    String(v ?? "")
+      .replace(/[–—]/g, "-")
+      .replace(/[‘’]/g, "'")
+      .replace(/[“”]/g, '"')
+      .replace(/•/g, "-")
+      .trim();
 
-  }
+  // Include only visible sections.
+  // Never delete or truncate visible content.
 
-  function ensure(h) {
+  const sections = (
+    Array.isArray(r.sections)
+      ? r.sections
+      : []
+  )
+    .filter(s => s.visible && clean(s.title))
+    .map(s => ({
+      ...s,
 
-    if (y + h > H - m - 9) {
+      entries: (s.entries || [])
+        .filter(e =>
+          clean(e.title) || clean(e.text)
+        )
+    }))
+    .filter(s => s.entries.length);
 
-      newPage();
+  // ===========================================
+  // IMAGE LOADING
+  // ===========================================
 
-    }
+  async function load(value, label) {
 
-  }
-
-  // ========================================
-  // TEXT WRAPPING
-  // ========================================
-
-  function lines(
-    text,
-    size,
-    bold = false,
-    w = width
-  ) {
-
-    set(size, bold);
-
-    return d.splitTextToSize(
-      txt(text),
-      w
-    );
-
-  }
-
-  function write(
-    text,
-    size,
-    bold = false,
-    color = normal
-  ) {
-
-    const list = lines(text, size, bold);
-
-    const lh = size * 0.3528 * 1.36;
-
-    for (const line of list) {
-
-      ensure(lh);
-
-      set(size, bold, color);
-
-      d.text(line, x, y);
-
-      y += lh;
-
-    }
-
-  }
-
-  pageDecor();
-
-  // ========================================
-  // PROFILE PHOTO
-  // ========================================
-
-  let photo = null;
-
-  if (r.showPhoto && r.photo) {
-
-    const src = resolvePhoto(r.photo);
+    const src = resolveImage(value);
 
     if (!src) {
-
       throw new Error(
-        "Resume photo is unavailable. Change photo or switch it off."
+        label +
+        " not available. Choose a file or turn it off."
       );
-
     }
 
-    photo = await new Promise(
-      (resolve, reject) => {
+    // Embedded JPEG and PNG images.
 
-        const im = new Image();
+    if (
+      /^data:image\/(jpeg|png);base64,/i.test(src)
+    ) {
+      return src;
+    }
 
-        if (!src.startsWith("data:")) {
+    return new Promise((resolve, reject) => {
 
-          im.crossOrigin = "anonymous";
+      const img = new Image();
 
-        }
+      if (!src.startsWith("data:")) {
+        img.crossOrigin = "anonymous";
+      }
 
-        const timer = setTimeout(
-          () => reject(
-            new Error("Photo loading timed out.")
-          ),
-          8000
-        );
+      const timer = setTimeout(
+        () => reject(
+          new Error(
+            label +
+            " timed out. Choose an image file instead."
+          )
+        ),
+        8000
+      );
 
-        im.onload = () => {
+      img.onload = () => {
 
-          clearTimeout(timer);
+        clearTimeout(timer);
 
-          try {
+        try {
 
-            const cv =
-              document.createElement("canvas");
-
-            cv.width = 300;
-            cv.height = 360;
-
-            const ctx = cv.getContext("2d");
-
-            const ratio = Math.max(
-              300 / im.width,
-              360 / im.height
-            );
-
-            const sw = 300 / ratio;
-            const sh = 360 / ratio;
-
-            ctx.fillStyle = "#fff";
-
-            ctx.fillRect(0, 0, 300, 360);
-
-            ctx.drawImage(
-
-              im,
-
-              (im.width - sw) / 2,
-
-              (im.height - sh) / 2,
-
-              sw,
-
-              sh,
-
-              0,
-
-              0,
-
-              300,
-
-              360
-
-            );
-
-            resolve(
-              cv.toDataURL(
-                "image/jpeg",
-                0.88
-              )
-            );
-
-          } catch (e) {
-
-            reject(
-              new Error(
-                "Photo cannot be included in PDF. Use a CORS-enabled image or switch photo off."
-              )
-            );
-
-          }
-
-        };
-
-        im.onerror = () => {
-
-          clearTimeout(timer);
-
-          reject(
-            new Error(
-              "Resume photo could not load."
+          const scale = Math.min(
+            1,
+            480 / Math.max(
+              img.naturalWidth,
+              img.naturalHeight
             )
           );
 
-        };
+          const canvas =
+            document.createElement("canvas");
 
-        im.src = src;
+          canvas.width = Math.max(
+            1,
+            Math.round(img.naturalWidth * scale)
+          );
 
-      }
-    );
+          canvas.height = Math.max(
+            1,
+            Math.round(img.naturalHeight * scale)
+          );
+
+          const ctx = canvas.getContext("2d");
+
+          ctx.fillStyle = "#fff";
+
+          ctx.fillRect(
+            0,
+            0,
+            canvas.width,
+            canvas.height
+          );
+
+          ctx.drawImage(
+            img,
+            0,
+            0,
+            canvas.width,
+            canvas.height
+          );
+
+          resolve(
+            canvas.toDataURL("image/jpeg", .86)
+          );
+
+        } catch (_) {
+
+          reject(
+            new Error(
+              label +
+              " cannot be embedded. Choose a file instead of a remote URL."
+            )
+          );
+
+        }
+
+      };
+
+      img.onerror = () => {
+
+        clearTimeout(timer);
+
+        reject(
+          new Error(
+            label +
+            " could not load. Choose a file instead."
+          )
+        );
+
+      };
+
+      img.src = src;
+
+    });
 
   }
 
-  // ========================================
-  // RESUME HEADER
-  // ========================================
+  // ===========================================
+  // PROFILE PHOTO AND BRAND LOGO
+  // ===========================================
 
-  const photoW = photo ? 26 : 0;
+  const [photo, logo] = await Promise.all([
 
-  const hw =
-    width - photoW - (photo ? 6 : 0);
+    r.showPhoto && r.photo
+      ? load(r.photo, "Profile photo")
+      : null,
 
-  const headerX = x;
+    r.showLogo !== false && r.logo
+      ? load(r.logo, "Logo")
+      : null
+
+  ]);
+
+  const showMark = r.showLogo !== false;
+
+  const initials = (
+    clean(r.name)
+      .split(/\s+/)
+      .map(v => v[0])
+      .slice(0, 2)
+      .join("") || "CV"
+  ).toUpperCase();
 
   const contacts = [
 
     r.location,
-
     r.email,
-
     r.phone,
-
     r.github,
-
     r.linkedin,
-
     r.website
 
-  ].filter(Boolean);
+  ]
+    .map(clean)
+    .filter(Boolean);
 
-  const nameLines = lines(
-    r.name,
-    22,
-    true,
-    hw
-  );
+  // ===========================================
+  // CREATE PDF DOCUMENT
+  // ===========================================
 
-  const roleLines = lines(
-    r.role,
-    11,
-    true,
-    hw
-  );
+  function create(size, margin, density, limit) {
 
-  const contactLines = contacts.flatMap(
-    v => lines(v, 8.5, false, hw)
-  );
+    const d = new JsPDF({
 
-  const headerH = Math.max(
+      orientation: "portrait",
 
-    35,
+      unit: "mm",
 
-    nameLines.length * 9 +
-    roleLines.length * 5.5 +
-    contactLines.length * 4.1 +
-    10,
+      format:
+        r.paper === "letter"
+          ? "letter"
+          : "a4",
 
-    photo ? 37 : 0
+      compress: true
 
-  );
+    });
 
-  const modern = style === "modern";
+    const W =
+      d.internal.pageSize.getWidth();
 
-  // Automatic header text contrast
+    const H =
+      d.internal.pageSize.getHeight();
 
-  const white = modern && (
+    const sidebar = template === "creative";
 
-    rgb[0] * 0.299 +
-    rgb[1] * 0.587 +
-    rgb[2] * 0.114 < 155
+    const rail = sidebar ? 48 : 0;
 
-  );
+    const x =
+      margin + rail + (sidebar ? 7 : 0);
 
-  // Modern template header background
+    const width = W - x - margin;
 
-  if (modern) {
+    const bottom = H - margin - 5;
 
-    d.setFillColor(...rgb);
+    const gap = 1.7 - density * .625;
 
-    d.rect(
-      0,
-      0,
-      W,
-      m + headerH,
-      "F"
-    );
+    const lineFactor =
+      1.27 - density * .085;
 
-  }
+    let y = margin;
 
-  let hy = m;
+    let page = 1;
 
-  // Full name
+    // =========================================
+    // FONT MANAGEMENT
+    // =========================================
 
-  set(
-    22,
-    true,
-    white
-      ? [255, 255, 255]
-      : modern
-        ? normal
-        : rgb
-  );
+    const fontSet = (
+      s,
+      b = false,
+      c = ink
+    ) => {
 
-  nameLines.forEach(t => {
+      d.setFont(
+        font,
+        b ? "bold" : "normal"
+      );
 
-    d.text(t, headerX, hy + 5);
+      d.setFontSize(s);
 
-    hy += 9;
+      d.setTextColor(...c);
 
-  });
+    };
 
-  // Professional title
+    const wrap = (t, s, b, w) => {
 
-  set(
-    11,
-    true,
-    white ? [255, 255, 255] : normal
-  );
+      fontSet(s, b);
 
-  roleLines.forEach(t => {
+      return d.splitTextToSize(
+        clean(t),
+        Math.max(5, w)
+      );
 
-    d.text(t, headerX, hy + 3);
+    };
 
-    hy += 5.5;
+    const lh = s =>
+      s * .352778 * lineFactor;
 
-  });
+    // =========================================
+    // IMAGE DRAWING
+    // =========================================
 
-  // Contact information
+    function picture(data, px, py, pw, ph) {
 
-  set(
-    8.5,
-    false,
-    white ? [255, 255, 255] : muted
-  );
+      if (!data) return;
 
-  contactLines.forEach(t => {
+      const p = d.getImageProperties(data);
 
-    d.text(t, headerX, hy + 2);
+      const f = Math.min(
+        pw / p.width,
+        ph / p.height
+      );
 
-    hy += 4.1;
+      const iw = p.width * f;
 
-  });
+      const ih = p.height * f;
 
-  // Profile photograph
+      d.addImage(
 
-  if (photo) {
+        data,
 
-    d.addImage(
+        p.fileType || undefined,
 
-      photo,
+        px + (pw - iw) / 2,
 
-      "JPEG",
+        py + (ph - ih) / 2,
 
-      W - m - photoW,
+        iw,
 
-      m,
+        ih,
 
-      photoW,
+        undefined,
 
-      31.2
+        "FAST"
 
-    );
+      );
 
-  }
+    }
 
-  y = m + headerH + 7;
+    // =========================================
+    // LOGO / PERSONAL BRAND MARK
+    // =========================================
 
-  // Classic template divider
+    function mark(px, py, w) {
 
-  if (style === "classic") {
+      if (!showMark) return;
 
-    d.setDrawColor(...rgb);
+      if (logo) {
 
-    d.setLineWidth(0.6);
+        picture(
+          logo,
+          px,
+          py,
+          w,
+          w
+        );
 
-    d.line(
-      x,
-      y - 4,
-      W - m,
-      y - 4
-    );
+        return;
 
-  }
+      }
 
-  // ========================================
-  // DYNAMIC RESUME SECTIONS
-  // ========================================
+      // Initials fallback if logo is empty.
 
-  for (const s of r.sections || []) {
+      d.setFillColor(...accent);
 
-    // Skip hidden sections
-
-    if (!s.visible || !s.title) continue;
-
-    const heading = lines(
-
-      s.title.toUpperCase(),
-
-      fs + 1.5,
-
-      true
-
-    );
-
-    ensure(
-      heading.length * 5 + 12
-    );
-
-    y += 2;
-
-    // Creative template decoration
-
-    if (style === "creative") {
-
-      d.setFillColor(...rgb);
-
-      d.rect(
-
-        x - 3,
-
-        y - 4,
-
-        1,
-
-        heading.length * 5 + 1,
-
+      d.roundedRect(
+        px,
+        py,
+        w,
+        w,
+        1.5,
+        1.5,
         "F"
+      );
+
+      fontSet(
+        w * 1.3,
+        true,
+        contrast
+      );
+
+      d.text(
+
+        initials,
+
+        px + w / 2,
+
+        py + w * .65,
+
+        {
+          align: "center"
+        }
 
       );
 
     }
 
-    // Section heading
+    // =========================================
+    // HEADER AND TEMPLATE DESIGNS
+    // =========================================
 
-    write(
+    function header() {
 
-      s.title.toUpperCase(),
+      // =======================================
+      // CREATIVE SIDEBAR TEMPLATE
+      // =======================================
 
-      fs + 1.5,
+      if (sidebar) {
 
-      true,
+        d.setFillColor(...tint);
 
-      rgb
+        d.rect(
+          0,
+          0,
+          margin + rail,
+          H,
+          "F"
+        );
 
-    );
+        d.setFillColor(...accent);
 
-    // Section underline
+        d.rect(
+          0,
+          0,
+          2.5,
+          H,
+          "F"
+        );
 
-    if (style !== "minimal") {
+        const sx = margin;
 
-      d.setDrawColor(...rgb);
+        const sw = rail - 5;
 
-      d.setLineWidth(0.35);
+        let sy = margin;
 
-      d.line(
+        if (showMark) {
 
-        x,
+          mark(sx, sy, 11);
 
-        y - 1.5,
+          sy += 14;
 
-        W - m,
+        }
 
-        y - 1.5
+        if (photo) {
 
+          picture(
+            photo,
+            sx,
+            sy,
+            sw,
+            32
+          );
+
+          sy += 35;
+
+        }
+
+        const nameSize =
+          preferredSize > 11 ? 19 : 17;
+
+        for (
+          const t of wrap(
+            r.name,
+            nameSize,
+            true,
+            sw
+          )
+        ) {
+
+          fontSet(nameSize, true);
+
+          d.text(
+            t,
+            sx,
+            sy + nameSize * .31
+          );
+
+          sy += nameSize * .40;
+
+        }
+
+        sy += 2;
+
+        for (
+          const t of wrap(
+            r.role,
+            10,
+            true,
+            sw
+          )
+        ) {
+
+          fontSet(
+            10,
+            true,
+            accentText
+          );
+
+          d.text(
+            t,
+            sx,
+            sy + 3
+          );
+
+          sy += 4;
+
+        }
+
+        sy += 5;
+
+        if (contacts.length) {
+
+          fontSet(
+            8.5,
+            true,
+            accentText
+          );
+
+          d.text(
+            "CONTACT",
+            sx,
+            sy
+          );
+
+          sy += 4;
+
+        }
+
+        for (const c of contacts) {
+
+          for (
+            const t of wrap(
+              c,
+              8,
+              false,
+              sw
+            )
+          ) {
+
+            fontSet(
+              8,
+              false,
+              muted
+            );
+
+            d.text(
+              t,
+              sx,
+              sy + 2.5
+            );
+
+            sy += 3.5;
+
+          }
+
+          sy += 1.3;
+
+        }
+
+        if (sy > bottom) {
+
+          throw new Error(
+            "Contact information is too long for the sidebar. Shorten it or select another template."
+          );
+
+        }
+
+        y = margin;
+
+        return;
+
+      }
+
+      // =======================================
+      // MODERN / CLASSIC / MINIMAL
+      // =======================================
+
+      const modern =
+        template === "modern";
+
+      const classic =
+        template === "classic";
+
+      const pad =
+        modern ? 5 : 0;
+
+      const hx =
+        margin +
+        pad +
+        (showMark ? 13 : 0);
+
+      const right =
+        photo ? 23 : 0;
+
+      const hw =
+        W -
+        margin -
+        pad -
+        hx -
+        right -
+        (photo ? 4 : 0);
+
+      const nsize =
+        density === 2 ? 19 : 22;
+
+      const roleSize = 10.5;
+
+      const contactSize = Math.max(
+        8,
+        Math.min(9, size)
       );
 
-    }
-
-    y += 2;
-
-    // Section entries
-
-    for (const e of s.entries || []) {
-
-      if (!e.title && !e.text) continue;
-
-      ensure(
-
-        (
-
-          e.title
-
-            ? Math.min(
-
-                3,
-
-                lines(e.title, fs, true).length
-
-              ) * fs * 0.48
-
-            : 0
-
-        ) +
-
-        fs * 0.5 + 1
-
+      const names = wrap(
+        r.name,
+        nsize,
+        true,
+        hw
       );
 
-      if (e.title) {
+      const roles = wrap(
+        r.role,
+        roleSize,
+        true,
+        hw
+      );
 
-        write(
-          e.title,
-          fs,
-          true
+      const cs = contacts.length
+
+        ? wrap(
+            contacts.join("  |  "),
+            contactSize,
+            false,
+            hw
+          )
+
+        : [];
+
+      const headH = Math.max(
+
+        photo ? 28 : 0,
+
+        showMark ? 11 : 0,
+
+        names.length * nsize * .40 +
+        roles.length * 4.5 +
+        cs.length * 3.6 +
+        3
+
+      ) + pad * 2;
+
+      if (
+        margin + headH + 10 > bottom
+      ) {
+
+        throw new Error(
+          "Resume header is too long. Shorten the name, title or contact links."
         );
 
       }
 
-      if (e.text) {
+      // Modern header background.
 
-        write(
+      if (modern) {
 
-          e.text,
+        d.setFillColor(...tint);
 
-          fs,
+        d.roundedRect(
+
+          margin,
+          margin,
+          W - 2 * margin,
+          headH,
+          2.4,
+          2.4,
+          "F"
+
+        );
+
+        d.setFillColor(...accent);
+
+        d.roundedRect(
+
+          margin,
+          margin,
+          2,
+          headH,
+          1,
+          1,
+          "F"
+
+        );
+
+      }
+
+      // Classic corporate header.
+
+      if (classic) {
+
+        d.setFillColor(...accent);
+
+        d.rect(
+
+          margin,
+          margin,
+          W - 2 * margin,
+          1.1,
+          "F"
+
+        );
+
+      }
+
+      const py =
+        margin +
+        pad +
+        (classic ? 2 : 0);
+
+      if (showMark) {
+
+        mark(
+          margin + pad,
+          py + 1,
+          10
+        );
+
+      }
+
+      if (photo) {
+
+        picture(
+
+          photo,
+
+          W - margin - pad - right,
+
+          py,
+
+          right,
+
+          28
+
+        );
+
+      }
+
+      let hy = py;
+
+      // Full name.
+
+      for (const t of names) {
+
+        fontSet(nsize, true);
+
+        d.text(
+          t,
+          hx,
+          hy + nsize * .31
+        );
+
+        hy += nsize * .40;
+
+      }
+
+      hy += .6;
+
+      // Professional designation.
+
+      for (const t of roles) {
+
+        fontSet(
+          roleSize,
+          true,
+          accentText
+        );
+
+        d.text(
+          t,
+          hx,
+          hy + 3.1
+        );
+
+        hy += 4.5;
+
+      }
+
+      if (cs.length) {
+
+        hy += .6;
+
+      }
+
+      // Contact information.
+
+      for (const t of cs) {
+
+        fontSet(
+          contactSize,
+          false,
+          muted
+        );
+
+        d.text(
+          t,
+          hx,
+          hy + 2.7
+        );
+
+        hy += 3.6;
+
+      }
+
+      y = Math.max(
+
+        margin + headH,
+
+        hy + 1
+
+      ) + 3.4;
+
+      if (!modern) {
+
+        d.setDrawColor(...accent);
+
+        d.setLineWidth(.48);
+
+        d.line(
+          margin,
+          y,
+          W - margin,
+          y
+        );
+
+        y += 3;
+
+      }
+
+    }
+
+    // =========================================
+    // SMART PAGE MANAGEMENT
+    // =========================================
+
+    function newPage() {
+
+      page++;
+
+      if (page > limit) {
+
+        throw {
+          pageOverflow: true
+        };
+
+      }
+
+      d.addPage();
+
+      if (sidebar) {
+
+        header();
+
+      } else {
+
+        d.setDrawColor(...accent);
+
+        d.setLineWidth(.55);
+
+        d.line(
+
+          margin,
+          margin,
+          W - margin,
+          margin
+
+        );
+
+        fontSet(
+          8.5,
+          true,
+          muted
+        );
+
+        d.text(
+
+          wrap(
+            r.name,
+            8.5,
+            true,
+            width
+          )[0] || "",
+
+          x,
+
+          margin + 4
+
+        );
+
+        y = margin + 8;
+
+      }
+
+    }
+
+    function ensure(h) {
+
+      if (y + h > bottom) {
+
+        newPage();
+
+      }
+
+    }
+
+    // =========================================
+    // TEXT AND PARAGRAPH RENDERING
+    // =========================================
+
+    function textLines(
+      lines,
+      s,
+      b,
+      c,
+      indent = 0
+    ) {
+
+      for (const line of lines) {
+
+        ensure(lh(s));
+
+        fontSet(s, b, c);
+
+        d.text(
+
+          line,
+
+          x + indent,
+
+          y + s * .29
+
+        );
+
+        y += lh(s);
+
+      }
+
+    }
+
+    function paragraph(
+      t,
+      s,
+      b,
+      c,
+      indent = 0
+    ) {
+
+      textLines(
+
+        wrap(
+          t,
+          s,
+          b,
+          width - indent
+        ),
+
+        s,
+        b,
+        c,
+        indent
+
+      );
+
+    }
+
+    // =========================================
+    // COMPACT SKILLS AND SHORT ENTRIES
+    // =========================================
+
+    function mixed(title, body, s) {
+
+      const label =
+        clean(title) + ": ";
+
+      fontSet(s, true);
+
+      const lw =
+        d.getTextWidth(label);
+
+      if (lw > width * .48) {
+
+        paragraph(
+          title,
+          s,
+          true,
+          ink
+        );
+
+        paragraph(
+          body,
+          s,
+          false,
+          muted
+        );
+
+        return;
+
+      }
+
+      fontSet(s, false);
+
+      const words = clean(body)
+        .split(/\s+/);
+
+      let first = "";
+
+      while (words.length) {
+
+        const trial = first
+
+          ? first + " " + words[0]
+
+          : words[0];
+
+        if (
+          d.getTextWidth(trial) >
+          width - lw
+        ) {
+          break;
+        }
+
+        first = trial;
+
+        words.shift();
+
+      }
+
+      ensure(lh(s));
+
+      fontSet(s, true);
+
+      d.text(
+
+        label,
+
+        x,
+
+        y + s * .29
+
+      );
+
+      fontSet(
+        s,
+        false,
+        muted
+      );
+
+      if (first) {
+
+        d.text(
+
+          first,
+
+          x + lw,
+
+          y + s * .29
+
+        );
+
+      }
+
+      y += lh(s);
+
+      if (words.length) {
+
+        paragraph(
+
+          words.join(" "),
+
+          s,
 
           false,
 
@@ -594,67 +1154,478 @@ async function buildResumePdf(JsPDF, r, resolvePhoto) {
 
       }
 
-      y += 2;
+    }
+
+    // =========================================
+    // RENDER RESUME SECTIONS
+    // =========================================
+
+    header();
+
+    const headingSize = Math.max(
+      9.2,
+      size + 1.05
+    );
+
+    for (const section of sections) {
+
+      const heading = wrap(
+
+        clean(section.title).toUpperCase(),
+
+        headingSize,
+
+        true,
+
+        width - 3.5
+
+      );
+
+      const headHeight =
+        heading.length *
+        lh(headingSize) +
+        1.7;
+
+      ensure(
+
+        headHeight +
+        lh(size) * 1.8 +
+        gap
+
+      );
+
+      y += gap;
+
+      // Section accent decoration.
+
+      if (template !== "minimal") {
+
+        d.setFillColor(...accent);
+
+        d.roundedRect(
+
+          x,
+
+          y + .55,
+
+          1.45,
+
+          Math.max(
+            2.7,
+            headingSize * .34
+          ),
+
+          .35,
+
+          .35,
+
+          "F"
+
+        );
+
+      }
+
+      textLines(
+
+        heading,
+
+        headingSize,
+
+        true,
+
+        accentText,
+
+        template === "minimal"
+          ? 0
+          : 3.5
+
+      );
+
+      // Section divider.
+
+      if (template !== "minimal") {
+
+        d.setDrawColor(...faint);
+
+        d.setLineWidth(.22);
+
+        d.line(
+
+          x,
+
+          y + .15,
+
+          x + width,
+
+          y + .15
+
+        );
+
+      }
+
+      y += .9;
+
+      // Render all visible section entries.
+
+      for (const entry of section.entries) {
+
+        const title =
+          clean(entry.title);
+
+        const body =
+          clean(entry.text);
+
+        const smallLabel =
+
+          title &&
+
+          body &&
+
+          (
+
+            section.id === "skills" ||
+
+            title.length <= 23 ||
+
+            (
+              density === 2 &&
+              title.length <= 38
+            )
+
+          );
+
+        const titleLines = title
+
+          ? wrap(
+              title,
+              size,
+              true,
+              width
+            )
+
+          : [];
+
+        ensure(
+
+          lh(size) *
+
+          (
+            title && body
+
+              ? Math.min(
+                  3,
+                  titleLines.length + 1
+                )
+
+              : 1
+          )
+
+        );
+
+        if (smallLabel) {
+
+          mixed(
+            title,
+            body,
+            size
+          );
+
+        } else {
+
+          if (title) {
+
+            textLines(
+
+              titleLines,
+
+              size,
+
+              true,
+
+              ink
+
+            );
+
+          }
+
+          if (body) {
+
+            paragraph(
+
+              body,
+
+              size,
+
+              false,
+
+              muted
+
+            );
+
+          }
+
+        }
+
+        y += gap;
+
+      }
+
+      y += 1.4 - density * .4;
 
     }
 
-    y += 2;
+    // =========================================
+    // FOOTER AND PAGE NUMBERING
+    // =========================================
+
+    const count =
+      d.internal.getNumberOfPages();
+
+    for (
+      let i = 1;
+      i <= count;
+      i++
+    ) {
+
+      d.setPage(i);
+
+      d.setDrawColor(...faint);
+
+      d.setLineWidth(.22);
+
+      d.line(
+
+        x,
+
+        H - 9,
+
+        W - margin,
+
+        H - 9
+
+      );
+
+      fontSet(
+        7.8,
+        false,
+        muted
+      );
+
+      d.text(
+
+        wrap(
+
+          r.name,
+
+          7.8,
+
+          false,
+
+          width - 18
+
+        )[0] || "",
+
+        x,
+
+        H - 5.4
+
+      );
+
+      d.text(
+
+        `${i} / ${count}`,
+
+        W - margin,
+
+        H - 5.4,
+
+        {
+          align: "right"
+        }
+
+      );
+
+    }
+
+    // PDF document metadata.
+
+    d.setProperties({
+
+      title:
+        clean(r.name) + " | Resume",
+
+      author:
+        clean(r.name),
+
+      subject:
+        clean(r.role)
+
+    });
+
+    // Layout information for dashboard preview.
+
+    d.resumeLayout = {
+
+      pages: count,
+
+      fontSize: size,
+
+      margin,
+
+      compacted:
+
+        density !== 0 ||
+
+        size < preferredSize ||
+
+        margin < preferredMargin
+
+    };
+
+    return d;
 
   }
 
-  // ========================================
-  // FOOTER AND PAGE NUMBER
-  // ========================================
+  // ===========================================
+  // 1 PAGE / 2 PAGES / AUTO SMART FIT
+  // ===========================================
 
-  const n = d.internal.getNumberOfPages();
+  const limit =
 
-  for (let i = 1; i <= n; i++) {
+    mode === "one"
 
-    d.setPage(i);
+      ? 1
 
-    set(8, false, muted);
+      : mode === "two"
 
-    d.text(
+        ? 2
 
-      txt(r.name),
+        : 50;
 
-      x,
+  const attempts = [
 
-      H - 8
+    [
+      preferredSize,
+      preferredMargin,
+      0
+    ]
+
+  ];
+
+  // Try reducing spacing before font size.
+  // No visible resume content is removed.
+
+  if (mode !== "auto") {
+
+    attempts.push(
+
+      [
+        preferredSize,
+        preferredMargin,
+        .5
+      ],
+
+      [
+        preferredSize,
+        preferredMargin,
+        1
+      ],
+
+      [
+        preferredSize,
+        12,
+        1
+      ]
 
     );
 
-    d.text(
+    for (
 
-      `${i} / ${n}`,
+      let s = preferredSize;
 
-      W - m,
+      s >= 8;
 
-      H - 8,
+      s -= .25
 
-      { align: "right" }
+    ) {
 
-    );
+      attempts.push([
+
+        Math.round(s * 100) / 100,
+
+        12,
+
+        2
+
+      ]);
+
+    }
+
+    attempts.push([
+      8,
+      12,
+      2
+    ]);
 
   }
 
-  return d;
+  for (
+    const [size, margin, density]
+    of attempts
+  ) {
+
+    try {
+
+      return create(
+
+        size,
+
+        margin,
+
+        density,
+
+        limit
+
+      );
+
+    } catch (error) {
+
+      if (!error?.pageOverflow) {
+
+        throw error;
+
+      }
+
+    }
+
+  }
+
+  throw new Error(
+
+    `All visible content cannot fit within ${limit} page${limit === 1 ? "" : "s"} at a readable 8 pt. Shorten or hide a few entries, or choose ${limit === 1 ? "up to 2 pages" : "Auto pages"}. No content has been removed.`
+
+  );
 
 }
 
-// ==========================================
-// CUSTOM PDF FILENAME
-// ==========================================
+// =============================================
+// SAFE PDF FILENAME
+// =============================================
 
 function resumeFilename(r) {
 
   return (
 
-    String(r.filename || "Resume")
+    String(
+      r.filename || "Resume"
+    )
 
       .replace(/\.pdf$/i, "")
 
-      .replace(/[^a-zA-Z0-9_-]/g, "_")
+      .replace(
+        /[^a-zA-Z0-9_-]/g,
+        "_"
+      )
 
       .slice(0, 100)
 
@@ -664,18 +1635,100 @@ function resumeFilename(r) {
 
 }
 
-// ==========================================
-// DOWNLOAD RESUME PDF
-// ==========================================
+// =============================================
+// ORIGINAL PORTFOLIO ASSETS
+// =============================================
+
+// Automatically resolve original project images,
+// profile photograph and logo from src/assets.
+
+const originalAssets = import.meta.glob(
+
+  "../assets/*.{png,jpg,jpeg,webp,gif}",
+
+  {
+    eager: true,
+    query: "?url",
+    import: "default"
+  }
+
+);
+
+// =============================================
+// BUILD RESUME PDF
+// =============================================
+
+export async function buildResumePdf(
+
+  resume,
+
+  resolvePhoto = value => value
+
+) {
+
+  const data = {
+
+    pageMode: "one",
+
+    logo: "asset:logo.png",
+
+    showLogo: true,
+
+    ...resume
+
+  };
+
+  return renderResumeDocument(
+
+    jsPDF,
+
+    data,
+
+    value => {
+
+      if (typeof value !== "string") {
+
+        return "";
+
+      }
+
+      if (value.startsWith("asset:")) {
+
+        return (
+
+          originalAssets[
+            "../assets/" + value.slice(6)
+          ] ||
+
+          resolvePhoto(value) ||
+
+          ""
+
+        );
+
+      }
+
+      return resolvePhoto(value) || value;
+
+    }
+
+  );
+
+}
+
+// =============================================
+// DOWNLOAD UPDATED RESUME
+// =============================================
 
 export async function downloadResume(
+
   resume,
+
   resolvePhoto
+
 ) {
 
   const doc = await buildResumePdf(
-
-    jsPDF,
 
     resume,
 
@@ -684,7 +1737,9 @@ export async function downloadResume(
   );
 
   doc.save(
+
     resumeFilename(resume)
+
   );
 
 }

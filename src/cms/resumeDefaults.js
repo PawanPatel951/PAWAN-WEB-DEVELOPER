@@ -1,8 +1,8 @@
 export const DEFAULT_RESUME = {
 
-  // ========================================
+  // =========================================
   // PERSONAL INFORMATION
-  // ========================================
+  // =========================================
 
   name: "Pawan Patel",
 
@@ -20,41 +20,67 @@ export const DEFAULT_RESUME = {
 
   website: "",
 
-  // ========================================
-  // PROFILE PHOTO
-  // ========================================
+  // =========================================
+  // PROFILE PHOTO AND BRAND LOGO
+  // =========================================
 
   photo: "asset:pawanp.jpeg",
 
-  showPhoto: false,
+  showPhoto: true,
 
-  // ========================================
+  logo: "asset:logo.png",
+
+  showLogo: true,
+
+  // =========================================
   // RESUME DESIGN SETTINGS
-  // ========================================
+  // =========================================
+
+  // Available templates:
+  // modern   = Modern Professional
+  // classic  = Executive Clean
+  // minimal  = Minimal ATS
+  // creative = Creative Sidebar
 
   template: "modern",
 
-  color: "#14234b",
+  color: "#2563eb",
+
+  // Available fonts:
+  // helvetica
+  // times
+  // courier
 
   font: "helvetica",
 
   fontSize: 10,
 
-  margin: 18,
+  margin: 14,
+
+  // Paper sizes:
+  // a4
+  // letter
 
   paper: "a4",
 
+  // Page limits:
+  // one  = Maximum 1 page
+  // two  = Maximum 2 pages
+  // auto = Automatic pagination
+
+  pageMode: "one",
+
   filename: "Pawan_Patel_Resume",
 
-  // ========================================
-  // RESUME SECTIONS
-  // ========================================
+  // =========================================
+  // RESUME CONTENT SECTIONS
+  // =========================================
 
   sections: [
 
-    // ======================================
+    // =======================================
     // PROFESSIONAL SUMMARY
-    // ======================================
+    // =======================================
 
     {
 
@@ -79,9 +105,9 @@ export const DEFAULT_RESUME = {
 
     },
 
-    // ======================================
+    // =======================================
     // TECHNICAL SKILLS
-    // ======================================
+    // =======================================
 
     {
 
@@ -142,9 +168,9 @@ export const DEFAULT_RESUME = {
 
     },
 
-    // ======================================
+    // =======================================
     // INTERNSHIP EXPERIENCE
-    // ======================================
+    // =======================================
 
     {
 
@@ -170,9 +196,9 @@ export const DEFAULT_RESUME = {
 
     },
 
-    // ======================================
+    // =======================================
     // SELECTED PROJECTS
-    // ======================================
+    // =======================================
 
     {
 
@@ -184,6 +210,8 @@ export const DEFAULT_RESUME = {
 
       entries: [
 
+        // Project 01
+
         {
 
           title:
@@ -193,6 +221,8 @@ export const DEFAULT_RESUME = {
             "Online storefront with product listings, shopping cart, checkout and API integration. React.js, Tailwind CSS, Node.js, Express.js and MongoDB."
 
         },
+
+        // Project 02
 
         {
 
@@ -204,6 +234,8 @@ export const DEFAULT_RESUME = {
 
         },
 
+        // Project 03
+
         {
 
           title:
@@ -213,6 +245,8 @@ export const DEFAULT_RESUME = {
             "Responsive travel website with modern layouts and reusable React components. React.js and Tailwind CSS."
 
         },
+
+        // Project 04
 
         {
 
@@ -224,6 +258,8 @@ export const DEFAULT_RESUME = {
 
         },
 
+        // Project 05
+
         {
 
           title:
@@ -233,6 +269,8 @@ export const DEFAULT_RESUME = {
             "Shopping interface with product listings and cart functionality using HTML, CSS and JavaScript."
 
         },
+
+        // Project 06
 
         {
 
@@ -248,9 +286,9 @@ export const DEFAULT_RESUME = {
 
     },
 
-    // ======================================
+    // =======================================
     // EDUCATION
-    // ======================================
+    // =======================================
 
     {
 
@@ -296,9 +334,9 @@ export const DEFAULT_RESUME = {
 
     },
 
-    // ======================================
+    // =======================================
     // CERTIFICATIONS
-    // ======================================
+    // =======================================
 
     {
 
@@ -350,9 +388,9 @@ export const DEFAULT_RESUME = {
 
     },
 
-    // ======================================
+    // =======================================
     // LANGUAGES
-    // ======================================
+    // =======================================
 
     {
 
