@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><base target="_top"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;padding:22px;font:14px Arial,sans-serif;color:#18253a;background:#f5f7fb}h1{font-size:21px;margin:0 0 8px}p{margin:0 0 14px;line-height:1.5;color:#607189}.account{background:white;border:1px solid #dce4ef;border-radius:12px;padding:16px;margin-bottom:12px}h2{font-size:15px;margin:0 0 12px;color:#1d4ed8}label{display:block;font-weight:bold;font-size:12px;margin:10px 0 5px}input,textarea{width:100%;font:inherit;background:#fff;color:#18253a;border:1px solid #ccd8e6;border-radius:7px;padding:10px;outline:none}input:focus{border-color:#2563eb;box-shadow:0 0 0 2px #2563eb20}.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}button{font:inherit;font-weight:bold;border:0;border-radius:8px;padding:12px 15px;background:#2563eb;color:white;cursor:pointer}button.secondary{color:#1d4ed8;background:#e7efff}button:disabled{opacity:.55;cursor:wait}.actions{display:flex;gap:10px;align-items:center}.actions button:first-child{flex:1}#message{display:none;margin:12px 0;padding:12px;border-radius:8px;line-height:1.4}#message.ok{display:block;background:#dcfce7;color:#166534}#message.error{display:block;background:#fee2e2;color:#991b1b}.help{font-size:12px;margin:9px 0 0}.connection{margin-top:14px;background:#fff;border:1px solid #dce4ef;border-radius:12px;padding:13px}summary{cursor:pointer;font-weight:bold;color:#1d4ed8}textarea{font:12px monospace;min-height:88px;resize:vertical;margin:10px 0}small{color:#607189}
+</style></head>
+<body>
+<h1>Admin login settings</h1><p>Manage your two allowed emails and private secret keys. Both can sign in with email OTP or their own secret key.</p>
+<form id="form">
+<div id="accounts"></div><div id="message" role="status"></div>
+<div class="actions"><button id="save" disabled type="submit">Save admin settings</button><button type="button" class="secondary" onclick="google.script.host.close()">Close</button></div>
+</form>
+<details class="connection"><summary>Connect website (one-time)</summary><p class="help">Copy these private settings to the hosting environment or .env.local. Never paste them into public JavaScript or share them.</p><label for="url">Google web app URL (/exec)</label><input id="url" type="url" placeholder="Deployment URL from Apps Script"><label for="config">Connection settings</label><textarea id="config" readonly spellcheck="false"></textarea><button class="secondary" id="copy" type="button">Copy settings</button><small id="copied"></small></details>
+<script>
+const $=id=>document.getElementById(id);let state=null;
+function notice(text,ok=false){$('message').className=ok?'ok':'error';$('message').textContent=text;}
+function failure(err){notice(err&&err.message?err.message:String(err));$('save').disabled=!state;}
+function build(){
+  $('accounts').replaceChildren();
+  state.accounts.forEach((account,i)=>{
+    const box=document.createElement('section');box.className='account';
+    const h=document.createElement('h2');h.textContent='Admin '+(i+1);box.append(h);
+    const emailLabel=document.createElement('label');emailLabel.textContent='Email address';emailLabel.htmlFor='email'+i;box.append(emailLabel);
+    const email=document.createElement('input');email.id='email'+i;email.type='email';email.required=true;email.value=account.email;email.autocomplete='off';box.append(email);
+    const fields=document.createElement('div');fields.className='row';
+    for(const [id,title] of [['key','Secret key'],['confirm','Confirm secret key']]){
+      const col=document.createElement('div'),label=document.createElement('label'),input=document.createElement('input');
+      input.id=id+i;input.type='password';input.autocomplete='new-password';input.maxLength=256;input.placeholder=account.hasKey?'Leave blank to keep':'12+ characters';label.htmlFor=input.id;label.textContent=title;col.append(label,input);fields.append(col);
+    }
+    box.append(fields);const help=document.createElement('p');help.className='help';help.textContent=account.hasKey?'A key is saved securely. Leave both key fields blank to keep it.':'Choose your own long, unique key. It is never stored in plain text.';box.append(help);$('accounts').append(box);
+  });
+}
+function configText(){if(!state)return;const url=$('url').value.trim();$('config').value='VITE_CMS_ENABLED=true\nGAS_PUBLIC_URL='+url+'\nADMIN_BRIDGE_KEY='+state.bridge;}
+function load(data){state=data;$('url').value=data.url;build();configText();$('save').disabled=false;}
+const hex=bytes=>Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
+async function verifier(raw){
+  if(!window.crypto||!crypto.subtle)throw new Error('Use an up-to-date browser in the Google Sheet dialog.');
+  const salt=crypto.getRandomValues(new Uint8Array(16)),key=await crypto.subtle.importKey('raw',new TextEncoder().encode(raw),'PBKDF2',false,['deriveBits']);
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},key,256);
+  return {salt:hex(salt),hash:hex(bits)};
+}
+$('form').addEventListener('submit',async e=>{
+  e.preventDefault();if(!state)return;$('save').disabled=true;$('message').className='';
+  try{
+    const accounts=[];
+    for(let i=0;i<2;i++){
+      const email=$('email'+i).value.trim().toLowerCase(),raw=$('key'+i).value,confirm=$('confirm'+i).value;
+      const row={email};
+      if(raw||confirm){
+        if(raw.length<12||raw.length>256)throw new Error('Use at least 12 characters for admin '+(i+1)+'.');
+        if(raw!==confirm)throw new Error('Secret keys for admin '+(i+1)+' do not match.');
+        Object.assign(row,await verifier(raw));
+      }else if(!state.accounts.some(a=>a.email===email&&a.hasKey))throw new Error('Set a key for admin '+(i+1)+'.');
+      accounts.push(row);
+    }
+    if(accounts[0].email===accounts[1].email)throw new Error('The two email addresses must be different.');
+    google.script.run.withSuccessHandler(result=>{
+      notice(result.message,true);
+      google.script.run.withSuccessHandler(load).withFailureHandler(failure).getAdminSettings();
+    }).withFailureHandler(failure).saveAdminSettings({revision:state.revision,accounts});
+  }catch(err){failure(err);}
+});
+$('url').addEventListener('input',configText);
+$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('config').value);$('copied').textContent=' Copied';}catch(e){$('config').focus();$('config').select();$('copied').textContent=' Press Ctrl+C to copy';}});
+google.script.run.withSuccessHandler(load).withFailureHandler(failure).getAdminSettings();
+</script></body></html>
